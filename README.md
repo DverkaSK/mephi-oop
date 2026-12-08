@@ -20,6 +20,38 @@ build\install\mephi-oop\bin\mephi-oop.bat      # Windows
 
 Если в консоли Windows русские буквы отображаются неправильно, перед запуском выполните `chcp 65001`.
 
+## Запуск в Docker
+
+Образ публикуется в GitHub Container Registry: `ghcr.io/dverkask/mephi-oop`.
+
+```bash
+docker pull ghcr.io/dverkask/mephi-oop:1.0.0
+docker run -it --rm -v mephi-oop-data:/data ghcr.io/dverkask/mephi-oop:1.0.0
+```
+
+Приложение консольное, поэтому нужен флаг `-it`. Данные пишутся в `/data` внутри контейнера; том `mephi-oop-data` сохраняет их между запусками. Команды можно передать и через stdin:
+
+```bash
+printf 'register ivan 123123
+login ivan 123123
+income Зарплата 50000
+stats
+exit
+'   | docker run -i --rm -v mephi-oop-data:/data ghcr.io/dverkask/mephi-oop:latest
+```
+
+Теги образа:
+
+| Тег | Когда появляется |
+|---|---|
+| `1.0.0`, `1.0` | push git-тега `v1.0.0` |
+| `latest` | каждый push в `main` |
+| `sha-<коммит>` | вместе с любым из вариантов выше, точная привязка к коммиту |
+
+Собрать образ локально: `docker build -t mephi-oop .`
+
+`Dockerfile` многоэтапный. На этапе `build` (образ `eclipse-temurin:21-jdk`) Gradle Wrapper собирает дистрибутив командой `installDist`. В финальный образ `eclipse-temurin:21-jre-alpine` копируется только `build/install/mephi-oop`: jar приложения, jar Jackson и скрипт запуска. Исходники, Gradle и JDK в него не попадают, приложение работает от непривилегированного пользователя `app`.
+
 ## Регистрация и вход
 
 ![Регистрация и вход](docs/screenshots/01-login.png)
@@ -155,4 +187,9 @@ build\install\mephi-oop\bin\mephi-oop.bat      # Windows
 
 ![Покрытие кода](docs/screenshots/16-coverage.png)
 
-Те же проверки запускаются в GitHub Actions при каждом push в `main`.
+## CI/CD
+
+Пайплайн `.github/workflows/ci-cd.yml` состоит из двух джоб:
+
+- `build` собирает проект, проверяет Checkstyle, запускает тесты и выкладывает jar, дистрибутив и отчёты как артефакты;
+- `docker` запускается после успешной `build`, собирает образ по `Dockerfile`, назначает теги через `docker/metadata-action` и отправляет образ в GHCR через `docker/build-push-action` (тегирование и push делаются одним шагом). В pull request образ только собирается, push выполняется для `main` и тегов `v*`.
